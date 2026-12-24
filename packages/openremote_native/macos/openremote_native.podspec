@@ -14,7 +14,7 @@ Pod::Spec.new do |s|
   s.description      = <<-DESC
 Native window materials (Liquid Glass, vibrancy, Mica) and the iOS 26 tab bar for OpenRemote.
                        DESC
-  s.homepage         = 'https://github.com/pepedd864/open-remote'
+  s.homepage         = 'https://github.com/tikobus/open-remote'
   s.license          = { :type => 'GPL-3.0-only', :file => '../LICENSE' }
   s.author           = 'pepedd864'
 

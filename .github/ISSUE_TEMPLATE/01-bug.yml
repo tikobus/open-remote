@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        这里的内容会公开。疑似漏洞请[私下报告](https://github.com/pepedd864/open-remote/security/policy)。请遮盖账号、设备码、IP、令牌和私人画面。
-        This report is public. [Report security issues privately](https://github.com/pepedd864/open-remote/security/policy). Redact accounts, device IDs, addresses, credentials and private screens.
+        这里的内容会公开。疑似漏洞请[私下报告](https://github.com/tikobus/open-remote/security/policy)。请遮盖账号、设备码、IP、令牌和私人画面。
+        This report is public. [Report security issues privately](https://github.com/tikobus/open-remote/security/policy). Redact accounts, device IDs, addresses, credentials and private screens.
   - type: input
     id: version
     attributes:

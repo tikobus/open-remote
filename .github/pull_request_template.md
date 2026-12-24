@@ -2,7 +2,7 @@
 Keep the PR focused. Use a Conventional Commit title. See .github/COMMIT_STYLE.md. -->
 
 <!--
-疑似漏洞请通过 https://github.com/pepedd864/open-remote/security/policy 私下报告。
+疑似漏洞请通过 https://github.com/tikobus/open-remote/security/policy 私下报告。
 For security fixes, contact the maintainers privately before opening a public PR.
 请移除日志和截图中的账号、访问码、令牌和私人画面。
 Redact accounts, access codes, tokens and private screens from logs and screenshots.

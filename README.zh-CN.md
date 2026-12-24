@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/pepedd864/open-remote-releases/releases/latest"><img src="https://img.shields.io/github/v/release/pepedd864/open-remote-releases?label=release" alt="最新版本"></a>
-  <a href="https://github.com/pepedd864/open-remote/actions/workflows/ci.yml"><img src="https://github.com/pepedd864/open-remote/actions/workflows/ci.yml/badge.svg" alt="CI 状态"></a>
+  <a href="https://github.com/tikobus/open-remote/actions/workflows/ci.yml"><img src="https://github.com/tikobus/open-remote/actions/workflows/ci.yml/badge.svg" alt="CI 状态"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="许可证：GPL-3.0-only"></a>
 </p>
 
@@ -202,7 +202,7 @@ Windows 安装程序需要管理员确认，默认安装系统助手，不需要
 你需要一台装有 Docker 的 Linux 主机、一个公网 IPv4 地址，以及两个指向该地址的域名，分别用于服务器和中继。
 
 ```sh
-git clone https://github.com/pepedd864/open-remote.git
+git clone https://github.com/tikobus/open-remote.git
 cd open-remote/deploy
 cp .env.example .env
 

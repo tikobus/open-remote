@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/pepedd864/open-remote-releases/releases/latest"><img src="https://img.shields.io/github/v/release/pepedd864/open-remote-releases?label=release" alt="Latest release"></a>
-  <a href="https://github.com/pepedd864/open-remote/actions/workflows/ci.yml"><img src="https://github.com/pepedd864/open-remote/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/tikobus/open-remote/actions/workflows/ci.yml"><img src="https://github.com/tikobus/open-remote/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="License: GPL-3.0-only"></a>
 </p>
 
@@ -202,7 +202,7 @@ For direct connections only, set `DISABLE_RELAY=true` in `.env` or pass `-disabl
 You need a Linux host with Docker, a public IPv4 address, and two domain names pointing to it: one for the server and one for the relay.
 
 ```sh
-git clone https://github.com/pepedd864/open-remote.git
+git clone https://github.com/tikobus/open-remote.git
 cd open-remote/deploy
 cp .env.example .env
 

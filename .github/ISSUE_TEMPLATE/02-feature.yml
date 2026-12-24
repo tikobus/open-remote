@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        请先搜索已有建议。疑似漏洞请[私下报告](https://github.com/pepedd864/open-remote/security/policy)。
-        Search existing requests first. [Report suspected vulnerabilities privately](https://github.com/pepedd864/open-remote/security/policy).
+        请先搜索已有建议。疑似漏洞请[私下报告](https://github.com/tikobus/open-remote/security/policy)。
+        Search existing requests first. [Report suspected vulnerabilities privately](https://github.com/tikobus/open-remote/security/policy).
   - type: textarea
     id: use-case
     attributes:
