@@ -6,24 +6,15 @@
 package appupdate
 
 import (
-	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
-	"time"
 )
 
 const feedKey = "FtTtuAe3iF7a6MuVQ0gmmSSure4MQEf5+ib/I1haIEQ="
 
-var feedURLs = []string{
-	"https://cnb.cool/openremote-app/open-remote-release/-/git/raw/main/update-feed.signed.json",
-	"https://cdn.jsdelivr.net/gh/pepedd864/open-remote-releases@master/.github/update-feed.signed.json",
-	"https://fastly.jsdelivr.net/gh/pepedd864/open-remote-releases@master/.github/update-feed.signed.json",
-	"https://raw.githubusercontent.com/pepedd864/open-remote-releases/master/.github/update-feed.signed.json",
-}
+const feedFile = "update-feed.signed.json"
 
 // feedLists reports whether a feed signed with key names this Windows package.
 func feedLists(body []byte, key, version, digest string) bool {
@@ -64,30 +55,17 @@ func feedLists(body []byte, key, version, digest string) bool {
 	return false
 }
 
-// signedChecksum asks every copy of the signed feed at once. One is enough.
-func signedChecksum(ctx context.Context, client *http.Client, urls []string, key, version, digest string) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	found := make(chan bool, len(urls))
-	for _, url := range urls {
-		go func() {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-			if err != nil {
-				found <- false
-				return
-			}
-			response, err := client.Do(req)
-			if err != nil {
-				found <- false
-				return
-			}
-			defer response.Body.Close()
-			body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-			found <- err == nil && response.StatusCode == http.StatusOK && feedLists(body, key, version, digest)
-		}()
-	}
-	for range urls {
-		if <-found {
+// signedChecksum verifies locally supplied signed feed files. It never downloads.
+func signedChecksum(paths []string, key, version, digest string) error {
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		body, err := readBoundedLocal(path, maxReleaseManifest)
+		if err != nil {
+			continue
+		}
+		if feedLists(body, key, version, digest) {
 			return nil
 		}
 	}

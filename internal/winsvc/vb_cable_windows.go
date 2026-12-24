@@ -13,27 +13,24 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-const vbCableURL = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip"
+const vbCablePackageName = "VBCABLE_Driver_Pack46.zip"
 const vbCableSHA256 = "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"
 const vbCablePackageLimit = 2 << 20
 
 func installVBCable(ctx context.Context) error {
-	data, err := downloadVBCable(ctx)
+	data, err := readVBCablePackage()
 	if err != nil {
 		return err
 	}
 	if len(data) > vbCablePackageLimit || fmt.Sprintf("%x", sha256.Sum256(data)) != vbCableSHA256 {
-		return fmt.Errorf("VB-CABLE download did not match the verified package")
+		return fmt.Errorf("local VB-CABLE package did not match the verified package")
 	}
 	pack, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -77,31 +74,25 @@ func installVBCable(ctx context.Context) error {
 	return openVBCableSetup(dir, installer)
 }
 
-func downloadVBCable(ctx context.Context) ([]byte, error) {
-	systemDir, err := windows.GetSystemDirectory()
+// readVBCablePackage reads the verified vendor archive from vb-cable\ next to
+// the executable. Nothing is downloaded at runtime.
+func readVBCablePackage() ([]byte, error) {
+	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	// Use the system curl over HTTP/1.1 for the vendor's ZIP response.
-	cmd := exec.CommandContext(ctx, filepath.Join(systemDir, "curl.exe"), "--disable", "--http1.1",
-		"--fail", "--silent", "--location", "--proto", "=https", "--proto-redir", "=https",
-		"--max-time", "25", "--max-filesize", strconv.Itoa(vbCablePackageLimit), vbCableURL)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-	output, err := cmd.StdoutPipe()
+	path := filepath.Join(filepath.Dir(exe), "vb-cable", vbCablePackageName)
+	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open local VB-CABLE package: %w", err)
 	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, vbCablePackageLimit+1))
+	if err != nil {
+		return nil, fmt.Errorf("read local VB-CABLE package: %w", err)
 	}
-	data, readErr := io.ReadAll(io.LimitReader(output, vbCablePackageLimit+1))
-	if readErr != nil || len(data) > vbCablePackageLimit {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return nil, fmt.Errorf("could not read bounded VB-CABLE download")
-	}
-	if err := cmd.Wait(); err != nil {
-		return nil, fmt.Errorf("download VB-CABLE: %w", err)
+	if len(data) == 0 || len(data) > vbCablePackageLimit {
+		return nil, fmt.Errorf("invalid local VB-CABLE package: %s", path)
 	}
 	return data, nil
 }

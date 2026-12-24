@@ -81,7 +81,11 @@ list(APPEND PLUGIN_SOURCES
   "remote_wgc.h"
 )
 
-# libopus for system sound (built from source, linked statically).
+# libopus for system sound (built from a local source tree, linked statically).
+set(OPENREMOTE_OPUS_SOURCE_DIR "" CACHE PATH "Local libopus 1.5.2 source directory")
+if(NOT OPENREMOTE_OPUS_SOURCE_DIR OR NOT EXISTS "${OPENREMOTE_OPUS_SOURCE_DIR}/CMakeLists.txt")
+  message(FATAL_ERROR "Set OPENREMOTE_OPUS_SOURCE_DIR to a local libopus 1.5.2 source directory; the build does not download sources.")
+endif()
 include(FetchContent)
 set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
 set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
@@ -92,10 +96,7 @@ set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
 # (the app's install prefix is a generator expression it cannot use).
 set(CMAKE_INSTALL_LIBDIR "${CMAKE_CURRENT_BINARY_DIR}/opus-install/lib")
 set(CMAKE_INSTALL_INCLUDEDIR "${CMAKE_CURRENT_BINARY_DIR}/opus-install/include")
-FetchContent_Declare(opus
-  URL https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz
-  URL_HASH SHA256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
-)
+FetchContent_Declare(opus SOURCE_DIR "${OPENREMOTE_OPUS_SOURCE_DIR}")
 FetchContent_MakeAvailable(opus)
 
 # Define the plugin library target. Its name must not be changed (see comment

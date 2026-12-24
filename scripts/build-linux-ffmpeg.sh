@@ -12,7 +12,9 @@
 #
 # Writes <work directory>/ffmpeg-linux-amd64.tar.gz with lib/, include/ and
 # licenses/. Nothing is installed outside the work directory.
-# Needs: curl, git, make, gcc, g++, pkg-config, libva-dev, libdrm-dev
+# Sources are never downloaded: place ffmpeg-<version>.tar.xz and local git
+# checkouts nvenc/ and openh264/ (at the pinned commits) under downloads/ before
+# running. Needs: git, make, gcc, g++, pkg-config, libva-dev, libdrm-dev
 #        (optional: nasm for x86 SIMD, patchelf for $ORIGIN RUNPATH).
 set -eu
 if [ "$#" -ne 1 ]; then
@@ -48,13 +50,24 @@ check_sha256() {
   fi
 }
 
-fetch() {
-  [ -f "downloads/$2" ] || curl -fsSL -o "downloads/$2" "$1"
+require_archive() {
+  [ -f "downloads/$2" ] || {
+    echo "Missing downloads/$2; place the archive from $1 there" >&2
+    exit 1
+  }
   check_sha256 "$3" "downloads/$2" || { echo "Checksum differs: $2" >&2; exit 1; }
 }
 
 checkout() {
-  git -c advice.detachedHead=false clone -q --depth 1 -b "$2" "$1" "src/$3"
+  [ -d "downloads/$3/.git" ] || {
+    echo "Missing local git checkout downloads/$3 for $2 from $1" >&2
+    exit 1
+  }
+  if ! git -C "downloads/$3" diff --quiet || ! git -C "downloads/$3" diff --cached --quiet; then
+    echo "Local checkout has changes: $3" >&2
+    exit 1
+  fi
+  cp -R "downloads/$3" "src/$3"
   [ "$(git -C "src/$3" rev-parse HEAD)" = "$4" ] || { echo "Commit differs: $3" >&2; exit 1; }
 }
 
@@ -65,7 +78,7 @@ for pkg in libva libva-drm libdrm; do
   fi
 done
 
-fetch "https://ffmpeg.org/releases/ffmpeg-$ffmpeg.tar.xz" "ffmpeg-$ffmpeg.tar.xz" "$ffmpeg_sha256"
+require_archive "https://ffmpeg.org/releases/ffmpeg-$ffmpeg.tar.xz" "ffmpeg-$ffmpeg.tar.xz" "$ffmpeg_sha256"
 checkout https://github.com/FFmpeg/nv-codec-headers.git "$nvenc" nvenc "$nvenc_commit"
 checkout https://github.com/cisco/openh264.git "$openh264" openh264 "$openh264_commit"
 

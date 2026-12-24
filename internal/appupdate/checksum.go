@@ -6,57 +6,59 @@
 package appupdate
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"io"
-	"net/http"
-	"time"
+	"os"
 )
 
-var errChecksumNetwork = errors.New("network unavailable while verifying release checksums")
+const maxReleaseManifest = 1 << 20
 
-// Only transport and transient server failures can benefit from retrying.
-// A digest mismatch or missing release must never be reported as offline.
-func verifyChecksum(ctx context.Context, client *http.Client, url, digest string, backoff time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	var last error
-	for attempt := 0; attempt <= 3; attempt++ {
-		if attempt != 0 {
-			select {
-			case <-ctx.Done():
-				return errors.Join(errChecksumNetwork, ctx.Err())
-			case <-time.After(backoff * time.Duration(attempt)):
-			}
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return err
-		}
-		response, err := client.Do(req)
-		if err != nil {
-			last = err
+var errChecksumUnavailable = errors.New("release checksum file unavailable")
+
+// verifyChecksum checks a local SHA256SUMS.txt file. It never downloads.
+func verifyChecksum(paths []string, digest string) error {
+	if len(digest) != 64 {
+		return errors.New("unverified Windows release")
+	}
+	for _, path := range paths {
+		if path == "" {
 			continue
 		}
-		status := response.StatusCode
-		sums, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-		response.Body.Close()
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxReleaseManifest {
+			continue
+		}
+		sums, err := readBoundedLocal(path, maxReleaseManifest)
 		if err != nil {
-			last = err
 			continue
 		}
-		if status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500 {
-			last = fmt.Errorf("release server HTTP %d", status)
-			continue
-		}
-		if status != http.StatusOK || !matchRelease(string(sums), digest) {
+		if !matchRelease(string(sums), digest) {
 			return errors.New("unverified Windows release")
 		}
 		return nil
 	}
-	return errors.Join(errChecksumNetwork, last, ctx.Err())
+	return errChecksumUnavailable
+}
+
+func readBoundedLocal(path string, limit int64) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > limit {
+		return nil, errors.New("invalid local manifest")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 || int64(len(data)) > limit {
+		return nil, errors.New("invalid local manifest")
+	}
+	return data, nil
 }

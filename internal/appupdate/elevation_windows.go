@@ -6,16 +6,13 @@
 package appupdate
 
 import (
-	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 	"unsafe"
 
 	"github.com/pepedd864/open-remote/internal/winsvc"
@@ -47,7 +44,7 @@ const (
 	ready = iota
 	accepted
 	failed
-	offline
+	unavailable
 )
 
 func (s *signals) close() {
@@ -115,8 +112,8 @@ func runElevated(worker string, staged plan, launch func() error) error {
 		return err
 	}
 	if result != windows.WAIT_OBJECT_0+1 {
-		if state, e := windows.WaitForSingleObject(events[offline], 0); e == nil && state == windows.WAIT_OBJECT_0 {
-			return errChecksumNetwork
+		if state, e := windows.WaitForSingleObject(events[unavailable], 0); e == nil && state == windows.WAIT_OBJECT_0 {
+			return errChecksumUnavailable
 		}
 		return errors.New("update failed before relaunch")
 	}
@@ -154,18 +151,24 @@ func (s *signals) confirm() error {
 	return nil
 }
 
-// Do not rely on a digest supplied by a writable plan alone.
-func officialChecksum(version, digest string) error {
-	client := http.Client{Timeout: 7 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) > 5 || req.URL.Scheme != "https" {
-			return errors.New("invalid release redirect")
-		}
-		return nil
-	}}
-	if signedChecksum(context.Background(), &client, feedURLs, feedKey, version, digest) == nil {
+// Do not rely on a digest supplied by a writable plan alone. The signed feed
+// may sit beside the archive, while the unsigned checksum manifest is accepted
+// only beside the installed updater. Nothing is downloaded at runtime.
+func officialChecksum(archive, version, digest string) error {
+	var feeds []string
+	if dir := filepath.Dir(archive); dir != "" {
+		feeds = append(feeds, filepath.Join(dir, feedFile))
+	}
+	var manifests []string
+	if executable, err := os.Executable(); err == nil {
+		dir := filepath.Dir(executable)
+		feeds = append(feeds, filepath.Join(dir, feedFile))
+		manifests = append(manifests, filepath.Join(dir, "SHA256SUMS.txt"))
+	}
+	if signedChecksum(feeds, feedKey, version, digest) == nil {
 		return nil
 	}
-	return verifyChecksum(context.Background(), &client, "https://github.com/pepedd864/open-remote-releases/releases/download/v"+version+"/SHA256SUMS.txt", digest, 500*time.Millisecond)
+	return verifyChecksum(manifests, digest)
 }
 
 func privateArchive(src, dest string) error {
@@ -247,9 +250,9 @@ func elevatedUpdate(args []string) (err error) {
 	if err != nil || actual != digest {
 		return errors.New("Windows update archive changed")
 	}
-	if err = officialChecksum(version, actual); err != nil {
-		if errors.Is(err, errChecksumNetwork) {
-			_ = windows.SetEvent(events[offline])
+	if err = officialChecksum(archive, version, actual); err != nil {
+		if errors.Is(err, errChecksumUnavailable) {
+			_ = windows.SetEvent(events[unavailable])
 		}
 		return err
 	}

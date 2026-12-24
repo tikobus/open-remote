@@ -190,8 +190,8 @@ func relaunchFailure(executable, download string, cause error) error {
 	err := relaunch(executable, download, true)
 	title, _ := windows.UTF16PtrFromString("OpenRemote")
 	text := "未更新。已取消授权或安装失败，请重试。\nUpdate not installed. Approval was cancelled or installation failed."
-	if errors.Is(cause, errChecksumNetwork) && !errors.Is(cause, errRecovery) {
-		text = "未更新。网络连接失败，无法核对发布校验值。没有更改任何应用文件，请检查网络后重试。\nNetwork error verifying the release. No application files were changed. Check your connection and retry."
+	if errors.Is(cause, errChecksumUnavailable) && !errors.Is(cause, errRecovery) {
+		text = "未更新。找不到本地发布校验文件，无法核对更新包。没有更改任何应用文件，请将 SHA256SUMS.txt 或 update-feed.signed.json 放到更新包旁或安装目录后重试。\nLocal release checksum file is missing. No application files were changed. Place SHA256SUMS.txt or update-feed.signed.json beside the update archive or in the installation directory and retry."
 	}
 	message, _ := windows.UTF16PtrFromString(text)
 	// The app was just relaunched and its window would cover this notice.

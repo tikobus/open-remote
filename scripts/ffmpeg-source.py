@@ -9,8 +9,8 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import re
+import sys
 import tarfile
-from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parents[1]
@@ -24,14 +24,27 @@ def pins(script):
             re.search(r"^ffmpeg_sha256=([a-f0-9]{64})$", text, re.M)[1])
 
 
+def local_archive(archive):
+    args = sys.argv[1:]
+    if len(args) > 1:
+        raise SystemExit("usage: scripts/ffmpeg-source.py [path/to/ffmpeg-*.tar.xz]")
+    if args:
+        return Path(args[0])
+    candidates = [root / ".build" / "downloads" / archive]
+    candidates.extend(sorted((root / ".build").glob(f"*/downloads/{archive}")))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SystemExit(f"Missing {archive}. Pass its path or place it under .build/downloads/; nothing is downloaded.")
+
+
 def main():
     version, digest = pins(scripts[0])
     if pins(scripts[1]) != (version, digest):
         raise SystemExit("Platform FFmpeg pins differ. Build separate source packages.")
     name = f"ffmpeg-{version}"
     archive = name + ".tar.xz"
-    with urlopen("https://ffmpeg.org/releases/" + archive, timeout=60) as response:
-        data = response.read()
+    data = local_archive(archive).read_bytes()
     if sha256(data).hexdigest() != digest:
         raise SystemExit("FFmpeg SHA-256 mismatch")
     # Check the exact patch against upstream without unpacking the archive to disk.
@@ -69,8 +82,10 @@ apply to the OpenRemote build scripts only.
 Run the applicable script from this directory with a new work path.
 Copy {archive} into WORK/downloads/ to use the included source.
 The scripts apply the patch automatically. They contain the exact configure
-options and pinned URLs for external headers and libraries. Network access
-and the platform build tools described at the top of each script are needed.
+options and pinned URLs for external headers and libraries, but they do not
+download anything. Pre-populate WORK/downloads/ with the archives and local
+git checkouts (at the pinned commits) and use the platform build tools
+described at the top of each script.
   sh scripts/build-windows-ffmpeg.sh LLVM_MINGW WORK
   sh scripts/build-linux-ffmpeg.sh WORK
 """)

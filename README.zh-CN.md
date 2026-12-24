@@ -143,7 +143,7 @@ OpenRemote 是一款开源远程桌面软件，支持 macOS、Windows、Linux、
 | iOS / iPadOS 15 或以上 | ✅ | — | 未签名 IPA，需自行签名 |
 | 网页 | ✅ | — | 由自建服务器提供 |
 
-手柄功能支持从 Android、iPhone 和 iPad 控制 Windows。电脑需要手柄驱动，应用会提示安装。
+手柄功能支持从 Android、iPhone 和 iPad 控制 Windows。电脑需要手柄驱动，应用会提示安装。虚拟麦克风安装包不会自动下载：Windows 请把 `VBCABLE_Driver_Pack46.zip` 放到可执行文件旁的 `vb-cable` 文件夹，macOS 请把 `BlackHole2ch-0.7.1.pkg` 放进应用包资源，或放到用户缓存目录的 `OpenRemote/VirtualMicrophone/` 文件夹。
 
 Linux 是最新加入的桌面平台，测试少于 macOS 和 Windows。
 
@@ -151,7 +151,7 @@ Linux 是最新加入的桌面平台，测试少于 macOS 和 Windows。
 
 ### 安装
 
-从 [Releases](https://github.com/pepedd864/open-remote-releases/releases/latest) 下载对应平台的安装包。应用内更新会自动选择可用的下载源。
+从 [Releases](https://github.com/pepedd864/open-remote-releases/releases/latest) 下载对应平台的安装包。应用内更新使用本地提供的安装包和校验文件。
 
 国内访问 GitHub 较慢时，可以从官方 [CNB 镜像](https://cnb.cool/openremote-app/open-remote-release/-/releases) 直接下载最新版：[Windows 安装程序](https://cnb.cool/openremote-app/open-remote-release/-/releases/latest/download/open-remote-windows-x64-setup.exe) · [macOS DMG](https://cnb.cool/openremote-app/open-remote-release/-/releases/latest/download/open-remote-macos-arm64.dmg) · [Linux deb](https://cnb.cool/openremote-app/open-remote-release/-/releases/latest/download/open-remote-linux-x64.deb) · [Android APK](https://cnb.cool/openremote-app/open-remote-release/-/releases/latest/download/open-remote-android.apk)
 
@@ -296,7 +296,7 @@ go build -o .build/open-remote ./cmd/open-remote
 go test ./...
 ```
 
-Windows 和 Linux 的 FFmpeg SDK 使用 `scripts/build-windows-ffmpeg.sh` 与 `scripts/build-linux-ffmpeg.sh` 构建。
+Windows 和 Linux 的 FFmpeg SDK 使用 `scripts/build-windows-ffmpeg.sh` 与 `scripts/build-linux-ffmpeg.sh` 构建。请先在构建目录的 `downloads/` 中放入固定版本的源码归档和本地 git 检出；脚本不会下载源码。
 
 ## 参与贡献
 

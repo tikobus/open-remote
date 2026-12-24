@@ -6,12 +6,11 @@
 package appupdate
 
 import (
-	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -27,29 +26,29 @@ func TestSignedChecksum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/good":
-			w.Write(signed)
-		case "/changed":
-			w.Write([]byte(strings.Replace(string(signed), "v0.4.0", "v0.5.0", 1)))
-		default:
-			http.NotFound(w, r)
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
 		}
-	}))
-	defer server.Close()
+		return path
+	}
+	good := write("good.json", string(signed))
+	changed := write("changed.json", strings.Replace(string(signed), "v0.4.0", "v0.5.0", 1))
+	missing := filepath.Join(dir, "missing.json")
 	for _, test := range []struct {
-		name, path, version, digest string
-		ok                          bool
+		name, version, digest string
+		paths                 []string
+		ok                    bool
 	}{
-		{"listed", "/good", "0.4.0", digest, true},
-		{"other version", "/good", "0.4.1", digest, false},
-		{"other package", "/good", "0.4.0", strings.Repeat("cd", 32), false},
-		{"withdrawn", "/good", "0.3.9", digest, false},
-		{"changed", "/changed", "0.5.0", digest, false},
+		{"listed", "0.4.0", digest, []string{missing, good}, true},
+		{"other version", "0.4.1", digest, []string{missing, good}, false},
+		{"other package", "0.4.0", strings.Repeat("cd", 32), []string{missing, good}, false},
+		{"withdrawn", "0.3.9", digest, []string{missing, good}, false},
+		{"changed", "0.5.0", digest, []string{missing, changed}, false},
 	} {
-		urls := []string{server.URL + "/missing", server.URL + test.path}
-		err := signedChecksum(context.Background(), server.Client(), urls, key, test.version, test.digest)
+		err := signedChecksum(test.paths, key, test.version, test.digest)
 		if (err == nil) != test.ok {
 			t.Errorf("%s: %v", test.name, err)
 		}

@@ -184,7 +184,7 @@ enum RemoteMicrophoneSetup {
     if driverOnDisk { throw Failure.restartRequired }
 
     let deadline = ProcessInfo.processInfo.systemUptime + 120
-    let package = try await verifiedPackage()
+    let package = try verifiedPackage()
     try Task.checkCancellation()
     let installer = try await NSWorkspace.shared.open(
       [package], withApplicationAt: URL(fileURLWithPath: "/System/Library/CoreServices/Installer.app"),
@@ -207,26 +207,18 @@ enum RemoteMicrophoneSetup {
     throw driverOnDisk ? Failure.restartRequired : Failure.cancelled
   }
 
-  private static func verifiedPackage() async throws -> URL {
+  // Only an already-present package (in the app bundle or cache) is installed.
+  // OpenRemote never downloads the driver.
+  private static func verifiedPackage() throws -> URL {
     let caches = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
-      appropriateFor: nil, create: true)
+      appropriateFor: nil, create: false)
     let folder = caches.appendingPathComponent("OpenRemote/VirtualMicrophone", isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let package = folder.appendingPathComponent(packageName)
-    if verifiedData(at: package) != nil { return package }
-
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = 15
-    configuration.timeoutIntervalForResource = 25
-    let session = URLSession(configuration: configuration)
-    defer { session.finishTasksAndInvalidate() }
-    let url = URL(string: "https://existential.audio/downloads/\(packageName)")!
-    let (download, response) = try await session.download(from: url)
-    defer { try? FileManager.default.removeItem(at: download) }
-    guard (response as? HTTPURLResponse)?.statusCode == 200, let data = verifiedData(at: download)
-    else { throw Failure.installFailed }
-    try data.write(to: package, options: .atomic)
-    return package
+    let bundled = Bundle.main.url(forResource: "BlackHole2ch-0.7.1", withExtension: "pkg")
+    for candidate in [bundled, package].compactMap({ $0 }) where verifiedData(at: candidate) != nil {
+      return candidate
+    }
+    throw Failure.installFailed
   }
 
   private static func verifiedData(at url: URL) -> Data? {

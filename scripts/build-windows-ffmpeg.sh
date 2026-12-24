@@ -10,7 +10,10 @@
 #   scripts/build-windows-ffmpeg.sh <llvm-mingw directory> <work directory>
 #
 # Writes <work directory>/ffmpeg-windows.zip with bin/, include/ and licenses/.
-# Nothing is installed outside the work directory. Needs curl, git, cmake, make.
+# Nothing is installed outside the work directory. Sources are never downloaded:
+# place the FFmpeg and AMF archives and local nvenc/ and vpl/ git checkouts
+# (at the pinned commits) under downloads/ before running.
+# Needs: git, cmake, make.
 set -eu
 toolchain=$(cd "$1" && pwd)
 mkdir -p "$2"
@@ -37,16 +40,27 @@ cd "$work"
 rm -rf src prefix vpl-build install out
 mkdir -p src prefix/include out/bin out/licenses
 
-fetch() {
-  [ -f "downloads/$2" ] || curl -fsSL -o "downloads/$2" "$1"
+require_archive() {
+  [ -f "downloads/$2" ] || {
+    echo "Missing downloads/$2; place the archive from $1 there" >&2
+    exit 1
+  }
   echo "$3  downloads/$2" | shasum -a 256 -c - >/dev/null || { echo "Checksum differs: $2" >&2; exit 1; }
 }
 checkout() {
-  git -c advice.detachedHead=false clone -q --depth 1 -b "$2" "$1" "src/$3"
+  [ -d "downloads/$3/.git" ] || {
+    echo "Missing local git checkout downloads/$3 for $2 from $1" >&2
+    exit 1
+  }
+  if ! git -C "downloads/$3" diff --quiet || ! git -C "downloads/$3" diff --cached --quiet; then
+    echo "Local checkout has changes: $3" >&2
+    exit 1
+  fi
+  cp -R "downloads/$3" "src/$3"
   [ "$(git -C "src/$3" rev-parse HEAD)" = "$4" ] || { echo "Commit differs: $3" >&2; exit 1; }
 }
-fetch "https://ffmpeg.org/releases/ffmpeg-$ffmpeg.tar.xz" "ffmpeg-$ffmpeg.tar.xz" $ffmpeg_sha256
-fetch "https://github.com/GPUOpen-LibrariesAndSDKs/AMF/releases/download/v$amf/AMF-headers-v$amf.tar.gz" \
+require_archive "https://ffmpeg.org/releases/ffmpeg-$ffmpeg.tar.xz" "ffmpeg-$ffmpeg.tar.xz" $ffmpeg_sha256
+require_archive "https://github.com/GPUOpen-LibrariesAndSDKs/AMF/releases/download/v$amf/AMF-headers-v$amf.tar.gz" \
   "AMF-headers-v$amf.tar.gz" $amf_sha256
 checkout https://github.com/FFmpeg/nv-codec-headers.git $nvenc nvenc $nvenc_commit
 checkout https://github.com/intel/libvpl.git $vpl vpl $vpl_commit
