@@ -235,37 +235,6 @@ docker compose up -d --build
 
 账号设备的壁纸缩略图上传默认关闭。管理员在告知用户并取得授权后，可在 `/admin` →「配置」中开启。关闭后，服务器忽略新上传，已有缩略图仍可读取或删除。客户端只有在服务器明确允许时才会为账号上传读取壁纸。局域网配对设备之间的缩略图共享独立于此设置。
 
-### 可选的网页客户端
-
-默认部署后，网站首页显示服务状态，`/admin` 管理后台可独立使用。要让用户在浏览器中远控，先在已安装 Flutter 的机器上，从仓库根目录构建网页客户端。
-
-```sh
-(cd apps/openremote && flutter pub get --enforce-lockfile)
-./scripts/build-web.sh
-test -s .build/web/index.html
-```
-
-如果在其他机器上构建，请把 `.build/web/` 的内容复制到 Docker 主机上仓库的同一目录。在 [deploy/compose.yaml](deploy/compose.yaml) 中，分别向 `signal` 的 `command` 和 `volumes` 添加标有 `+` 的两行。保留原有参数和账号数据卷，勿复制差异标记。
-
-```diff
-       - -account-dir=/var/lib/open-remote/accounts
-+      - -flutter-web-dir=/srv/openremote/web
-       - -relay-video-kbps=${RELAY_VIDEO_KBPS:-0}
-@@
-     volumes:
-       - account_data:/var/lib/open-remote
-+      - ../.build/web:/srv/openremote/web:ro
-     restart: unless-stopped
-```
-
-```sh
-cd deploy
-docker compose config --quiet
-docker compose up -d --build
-```
-
-打开 `https://<你的域名>/`，确认出现客户端界面。网页端会自动使用当前服务器。若服务启动失败，请检查宿主机的 `.build/web/index.html` 是否已挂载到容器内的 `/srv/openremote/web/index.html` 并可读取。
-
 ## 安全
 
 - 画面和数据通过 WebRTC 传输，两台设备之间使用 DTLS 和 SRTP 加密。中继只转发加密后的数据包。
@@ -304,7 +273,6 @@ flowchart LR
 
 | 路径 | 内容 |
 | --- | --- |
-| [`apps/openremote`](apps/openremote) | 各平台客户端 |
 | [`packages/openremote_native`](packages/openremote_native) | 原生采集、编解码、渲染和输入 |
 | [`packages/openremote_ui`](packages/openremote_ui) | 设计系统和共用组件 |
 | [`packages/openremote_client`](packages/openremote_client) | 服务端 API 的 Dart 客户端 |
@@ -313,7 +281,7 @@ flowchart LR
 
 ## 从源码构建
 
-请先安装 [Go](https://go.dev/dl/)（版本见 [`go.mod`](go.mod)）、[Flutter](https://docs.flutter.dev/get-started/install)（Dart 版本见 [`pubspec.yaml`](apps/openremote/pubspec.yaml)）和对应平台的原生工具链。
+请先安装 [Go](https://go.dev/dl/)（版本见 [`go.mod`](go.mod)）。
 
 启动本地服务器，地址为 `http://127.0.0.1:8080`：
 
@@ -321,17 +289,14 @@ flowchart LR
 go run ./cmd/open-remote signal -account-dir .build/accounts
 ```
 
-以 macOS 为例，在另一个终端中从仓库根目录运行客户端。
+构建命令行工具并运行测试：
 
 ```sh
-cd apps/openremote
-flutter pub get --enforce-lockfile
-flutter run -d macos
+go build -o .build/open-remote ./cmd/open-remote
+go test ./...
 ```
 
-**Windows x64** 的远控会话依赖独立的 Go 传输程序。在 Windows 上先从仓库根目录运行 `go build -o .build/open-remote-windows.exe ./cmd/open-remote`，再进入 `apps/openremote` 运行 `flutter run -d windows`。
-
-Windows 和 Linux 的 FFmpeg SDK、移动端核心库、网页构建和测试环境详见[分平台构建指南](docs/BUILD.zh-CN.md)。准备好依赖后，在仓库根目录运行 `go test ./...` 和 `./scripts/test-packages.sh`，再到 `apps/openremote` 运行 `flutter test --no-pub`。
+Windows 和 Linux 的 FFmpeg SDK 使用 `scripts/build-windows-ffmpeg.sh` 与 `scripts/build-linux-ffmpeg.sh` 构建。
 
 ## 参与贡献
 
@@ -345,4 +310,4 @@ OpenRemote 的原创部分采用 [GNU 通用公共许可证第 3 版](LICENSE)�
 
 分发时请保留版权和 [NOTICE](NOTICE) 中的作者署名。分发修改版时，请标明修改及日期，并按 GPLv3 许可整个受覆盖作品。分发二进制文件时，须按第 6 条提供与实际构建匹配的完整对应源码。仅通过网络与用户交互、未向用户传送程序副本时，不会仅因此触发源码提供义务。向浏览器发送的客户端代码需单独判断。详见[再分发检查清单](docs/open-source-release.md)。
 
-应用使用系统字体。网页端包含精简后的 Noto Sans SC，终端包含 JetBrains Mono，均采用 OFL-1.1 许可。第三方组件沿用各自的许可证，见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+第三方组件沿用各自的许可证，见 [THIRD_PARTY.md](THIRD_PARTY.md)。

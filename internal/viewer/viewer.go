@@ -29,7 +29,6 @@ import (
 	sigclient "github.com/pepedd864/open-remote/internal/signal/client"
 	sigproto "github.com/pepedd864/open-remote/internal/signal/proto"
 	"github.com/pion/webrtc/v4"
-	"github.com/wlynxg/anet"
 )
 
 type Command struct {
@@ -738,9 +737,7 @@ func (s *viewerSession) createInitialPeer() error {
 func (s *viewerSession) answerInitialPeer(setup context.Context, offerSDP string) error {
 	pc := s.pc
 	if s.canRejoin && (!s.includeLoopback || s.accepted.Handoff) {
-		// Use Pion’s Android-aware provider. Restricted netlink can make
-		// net.InterfaceAddrs empty while the ICE agent already sees wlan0.
-		networks, _ := anet.InterfaceAddrs()
+		networks, _ := net.InterfaceAddrs()
 		offerSDP, s.initial = splitInitialOffer(offerSDP, networks)
 		if len(s.initial.first) > 0 {
 			s.stage("initial_candidates_staged")

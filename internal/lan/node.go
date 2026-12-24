@@ -34,7 +34,6 @@ import (
 
 	"github.com/pepedd864/open-remote/internal/devicetools"
 	"github.com/pepedd864/open-remote/internal/signal/proto"
-	"github.com/wlynxg/anet"
 )
 
 const MobileOrigin = "openremote://local-network-v1"
@@ -184,12 +183,12 @@ func onLink(ip net.IP) bool {
 	if ip.To4() == nil || !(ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
 		return false
 	}
-	ifaces, _ := anet.Interfaces()
+	ifaces, _ := net.Interfaces()
 	for _, i := range ifaces {
 		if i.Flags&net.FlagUp == 0 || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
 			continue
 		}
-		addrs, _ := anet.InterfaceAddrsByInterface(&i)
+		addrs, _ := i.Addrs()
 		for _, a := range addrs {
 			if nw, ok := a.(*net.IPNet); ok && nw.Contains(ip) && !nw.IP.Equal(ip) {
 				return true

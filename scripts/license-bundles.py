@@ -9,15 +9,11 @@ import argparse
 from collections import defaultdict
 import json
 import os
-import re
 from pathlib import Path
 import subprocess
 import sys
-from urllib.parse import urljoin, urlparse
-from urllib.request import url2pathname
 
 os.chdir(Path(__file__).resolve().parents[1])
-assets = Path("apps/openremote/assets/legal")
 windows = Path("packages/openremote_native/windows")
 
 
@@ -33,18 +29,27 @@ def go_notices():
     # Deliberately include platform-specific dependencies and indirect requirements.
     env = json.loads(subprocess.check_output(["go", "env", "-json", "GOROOT", "GOMODCACHE"]))
     modules = json.loads(subprocess.check_output(["go", "mod", "edit", "-json"]))
-    if modules.get("Replace"):
-        sys.exit("Review replaced modules before generating notices")
+    replacements = {r["Old"]["Path"]: r["New"] for r in modules.get("Replace") or []}
     groups = defaultdict(list)
-    groups[read(Path(env["GOROOT"]) / "LICENSE")].append("Go runtime and standard library")
+    goroot = Path(env["GOROOT"])
+    go_license = next(p for p in (goroot / "LICENSE", goroot.parent / "LICENSE") if p.is_file())
+    groups[read(go_license)].append("Go runtime and standard library")
     for mod in modules["Require"]:
         name, version = mod["Path"], mod["Version"]
         path = Path(env["GOMODCACHE"]) / f"{name}@{version}"
+        label = f"{name} {version}"
+        replacement = replacements.get(name)
+        if replacement is not None:
+            if replacement.get("Version"):
+                path = Path(env["GOMODCACHE"]) / f"{replacement['Path']}@{replacement['Version']}"
+            else:
+                path = Path(replacement["Path"])
+                label = f"{label} (local replacement: {replacement['Path']})"
         license_path = next((path / n for n in ("LICENSE", "LICENSE.txt") if (path / n).is_file()), None)
         if not license_path:
             sys.exit(f"Missing license for {name}@{version}. Run go mod download and review.")
         labels = groups[read(license_path)]
-        labels.append(f"{name} {version}")
+        labels.append(label)
         if name.startswith("github.com/pion/"):
             for file in path.rglob("*.go"):
                 for line in file.read_bytes()[:512].decode(errors="ignore").splitlines():
@@ -60,44 +65,12 @@ def go_notices():
     groups[read(windows / "vigem/LICENSE-ViGEmBus.txt")].append("ViGEmBus 1.22.0")
     groups[read(windows / "vigem/LICENSE.txt")].append("ViGEmClient (interface headers)")
     # BSD-licensed Go code in Pion STUN and transport has per-file notices.
-    groups[read(Path(env["GOROOT"]) / "LICENSE")].extend([
+    groups[read(go_license)].extend([
         "Pion STUN / transport, BSD portions",
         "Copyright (c) 2009, 2013 The Go Authors. All rights reserved.",
     ])
     return "\n\n".join(section("\n".join(sorted(names)), text)
                         for text, names in sorted(groups.items()))
-
-
-def dart_inventory():
-    app = Path("apps/openremote")
-    lock = (app / "pubspec.lock").read_text()
-    config = (app / ".dart_tool/package_config.json").resolve()
-    if not config.exists():
-        sys.exit("Run flutter pub get --enforce-lockfile in apps/openremote first.")
-    packages = json.loads(config.read_bytes())["packages"]
-    roots = {p["name"]: Path(url2pathname(urlparse(urljoin(config.as_uri(), p["rootUri"])).path))
-             for p in packages}
-    rows = ["# Dart packages", "",
-            "Hosted dependencies from the application lockfile, including development tools.",
-            "The Flutter license registry carries the package texts in the client.",
-            "Review platform SDKs separately. See [THIRD_PARTY.md](../THIRD_PARTY.md).", "",
-            "| Package | Locked version | Copyright or license heading |",
-            "| --- | --- | --- |"]
-    for name, block in re.findall(r"^  (\w+):\n((?:    .+\n)+)", lock, re.M):
-        if "source: hosted" not in block:
-            continue
-        version = re.search(r'    version: "([^"]+)"', block)[1]
-        folder = roots[name]
-        if folder.name != f"{name}-{version}":
-            sys.exit(f"Resolve locked version for {name}")
-        text = read(folder / "LICENSE")
-        credit = next((x for x in text.splitlines() if x.lower().startswith("copyright")
-                       and any(c.isdigit() for c in x)), text.splitlines()[0])
-        rows.append(f"| [{name}](https://pub.dev/packages/{name}/versions/{version}/license) "
-                    f"| {version} | {credit} |")
-    if len(rows) - 8 != lock.count("    source: hosted"):
-        sys.exit("Incomplete Dart inventory")
-    return "\n".join(rows)
 
 
 def main():
@@ -108,14 +81,8 @@ def main():
     notices = read("NOTICE") + "\n\n" + gpl
     go = go_notices()
     outputs = {
-        Path("docs/dart-licenses.md"): dart_inventory(),
         Path("packages/openremote_native/LICENSE"): gpl,
         Path("cmd/open-remote/licenses.txt"): notices + "\n\n" + go,
-        assets / "OpenRemote.txt": notices,
-        assets / "Go.txt": go,
-        assets / "NVIDIA-NVENC.txt": read(windows / "nvenc/LICENSE.txt"),
-        assets / "AMD-AMF.txt": read(windows / "amf/LICENSE.txt"),
-        assets / "xterm-css.txt": read("apps/openremote/assets/terminal/xterm.css").split("*/", 1)[0] + "*/",
     }
     stale = []
     for path, body in outputs.items():

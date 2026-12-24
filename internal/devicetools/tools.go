@@ -19,8 +19,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-
-	"github.com/wlynxg/anet"
 )
 
 type WakeInterface struct {
@@ -47,13 +45,13 @@ func (w WakeInterface) Valid() bool {
 }
 
 func Interfaces() []WakeInterface {
-	interfaces, _ := anet.Interfaces()
+	interfaces, _ := net.Interfaces()
 	list := make([]WakeInterface, 0)
 	for _, iface := range interfaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagBroadcast == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		addresses, _ := anet.InterfaceAddrsByInterface(&iface)
+		addresses, _ := iface.Addrs()
 		for _, address := range addresses {
 			info := WakeInterface{Address: address.String(), MAC: iface.HardwareAddr.String()}
 			if info.Valid() && !slices.Contains(list, info) && len(list) < 12 {

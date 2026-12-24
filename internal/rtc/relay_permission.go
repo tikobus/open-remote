@@ -9,7 +9,7 @@ import (
 	"errors"
 	"net"
 
-	"github.com/pion/stun/v3"
+	"github.com/pion/stun/v4"
 	"github.com/pion/transport/v5"
 )
 

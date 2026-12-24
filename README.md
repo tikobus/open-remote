@@ -235,37 +235,6 @@ The server records source IP addresses for sign-ins and connections. Audit recor
 
 Account wallpaper thumbnail uploads are off by default. Administrators can enable them under Settings in `/admin` after informing users and obtaining consent. When disabled, the server ignores new uploads. Existing thumbnails can still be viewed or deleted. The client only reads wallpaper for account uploads when the server explicitly allows it. Thumbnail sharing between paired LAN devices is independent of this setting.
 
-### Optional web client
-
-By default the server shows a status page at `/`. The admin console at `/admin` works independently. To serve the browser client, run these commands from the repository root with Flutter installed.
-
-```sh
-(cd apps/openremote && flutter pub get --enforce-lockfile)
-./scripts/build-web.sh
-test -s .build/web/index.html
-```
-
-If you build elsewhere, copy the contents of `.build/web/` into the same directory on the Docker host. In [deploy/compose.yaml](deploy/compose.yaml), add the two lines marked `+` to the existing `signal` command and volumes. Omit the diff markers and keep the existing options and account volume.
-
-```diff
-       - -account-dir=/var/lib/open-remote/accounts
-+      - -flutter-web-dir=/srv/openremote/web
-       - -relay-video-kbps=${RELAY_VIDEO_KBPS:-0}
-@@
-     volumes:
-       - account_data:/var/lib/open-remote
-+      - ../.build/web:/srv/openremote/web:ro
-     restart: unless-stopped
-```
-
-```sh
-cd deploy
-docker compose config --quiet
-docker compose up -d --build
-```
-
-Open `https://<your-domain>/` and check that the client loads. It uses the same server automatically. If startup fails, check that the container can read `.build/web/index.html` through the mount at `/srv/openremote/web/index.html`.
-
 ## Security
 
 - Media and data travel over WebRTC, encrypted with DTLS and SRTP between the two devices. The relay forwards encrypted packets.
@@ -304,7 +273,6 @@ The apps are built with Flutter, using native Swift, C++ and Kotlin code for cap
 
 | Path | Contents |
 | --- | --- |
-| [`apps/openremote`](apps/openremote) | Client app for all platforms |
 | [`packages/openremote_native`](packages/openremote_native) | Native capture, codecs, rendering and input |
 | [`packages/openremote_ui`](packages/openremote_ui) | Design system and shared components |
 | [`packages/openremote_client`](packages/openremote_client) | Dart client for the server API |
@@ -313,7 +281,7 @@ The apps are built with Flutter, using native Swift, C++ and Kotlin code for cap
 
 ## Building from source
 
-Install [Go](https://go.dev/dl/) (version in [`go.mod`](go.mod)), [Flutter](https://docs.flutter.dev/get-started/install) (Dart version in [`pubspec.yaml`](apps/openremote/pubspec.yaml)) and your platform's native toolchain.
+Install [Go](https://go.dev/dl/) (version in [`go.mod`](go.mod)).
 
 Start a local server at `http://127.0.0.1:8080`:
 
@@ -321,17 +289,14 @@ Start a local server at `http://127.0.0.1:8080`:
 go run ./cmd/open-remote signal -account-dir .build/accounts
 ```
 
-For the macOS client, open another terminal at the repository root.
+Build the command line tool and run the tests:
 
 ```sh
-cd apps/openremote
-flutter pub get --enforce-lockfile
-flutter run -d macos
+go build -o .build/open-remote ./cmd/open-remote
+go test ./...
 ```
 
-**Windows x64** requires a separate Go helper for remote sessions. Run `go build -o .build/open-remote-windows.exe ./cmd/open-remote` from the repository root on Windows before `flutter run -d windows` in `apps/openremote`.
-
-See the [platform build guide](docs/BUILD.md) for Windows and Linux FFmpeg SDKs, mobile core libraries, web builds and test setup. After fetching dependencies, run `go test ./...` and `./scripts/test-packages.sh` from the root, then `flutter test --no-pub` from `apps/openremote`.
+The Windows and Linux FFmpeg SDKs are built with `scripts/build-windows-ffmpeg.sh` and `scripts/build-linux-ffmpeg.sh`.
 
 ## Contributing
 
@@ -345,4 +310,4 @@ The original portions of OpenRemote are licensed under the [GNU General Public L
 
 Preserve copyright notices and the author attribution specified in [NOTICE](NOTICE). When distributing a modified version, mark changes and dates and license the entire covered work under GPLv3. When distributing binaries, provide complete Corresponding Source for the actual build under section 6. Network interaction alone, without transfer of a copy, does not trigger this requirement. Assess code delivered to browsers separately. See the [redistribution checklist](docs/open-source-release.md).
 
-The apps use your system fonts. The web client includes a reduced Noto Sans SC, and the terminal includes JetBrains Mono, both under OFL-1.1. Third-party components keep their own licenses. See [THIRD_PARTY.md](THIRD_PARTY.md).
+Third-party components keep their own licenses. See [THIRD_PARTY.md](THIRD_PARTY.md).

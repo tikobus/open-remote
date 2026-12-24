@@ -49,7 +49,7 @@ class ORTextStyles extends ThemeExtension<ORTextStyles> {
   }
 
   /// The system's interface font. Browsers cannot read it, so the web client
-  /// brings a small one that `scripts/build-web.sh` adds under this name.
+  /// brings a small one that the web build adds under this name.
   static String get fontFamily =>
       kIsWeb ? 'OpenRemote Web Sans' : familyFor(defaultTargetPlatform);
 

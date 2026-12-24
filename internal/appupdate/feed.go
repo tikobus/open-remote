@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// Keep both in step with apps/openremote/lib/update_feed.dart.
 const feedKey = "FtTtuAe3iF7a6MuVQ0gmmSSure4MQEf5+ib/I1haIEQ="
 
 var feedURLs = []string{
