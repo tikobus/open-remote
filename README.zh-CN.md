@@ -143,7 +143,7 @@ OpenRemote 是一款开源远程桌面软件，支持 macOS、Windows、Linux、
 | iOS / iPadOS 15 或以上 | ✅ | — | 未签名 IPA，需自行签名 |
 | 网页 | ✅ | — | 由自建服务器提供 |
 
-手柄功能支持从 Android、iPhone 和 iPad 控制 Windows。电脑需要手柄驱动，应用会提示安装。虚拟麦克风安装包不会自动下载：Windows 请把 `VBCABLE_Driver_Pack46.zip` 放到可执行文件旁的 `vb-cable` 文件夹，macOS 请把 `BlackHole2ch-0.7.1.pkg` 放进应用包资源，或放到用户缓存目录的 `OpenRemote/VirtualMicrophone/` 文件夹。
+手柄功能支持从 Android、iPhone 和 iPad 控制 Windows。电脑需要手柄驱动，应用会提示安装。虚拟麦克风安装包不会自动下载：Windows 请把 `VBCABLE_Driver_Pack46.zip` 放到可执行文件旁的 `vb-cable` 文件夹，macOS 请把 `BlackHole2ch-0.7.1.pkg` 放进应用包资源，或放到用户缓存目录的 `OpenRemote/VirtualMicrophone/` 文件夹。版本、校验值、放置路径和可信度见[手动获取的第三方资源](docs/manual-third-party-downloads.md)。
 
 Linux 是最新加入的桌面平台，测试少于 macOS 和 Windows。
 
@@ -297,6 +297,8 @@ go test ./...
 ```
 
 Windows 和 Linux 的 FFmpeg SDK 使用 `scripts/build-windows-ffmpeg.sh` 与 `scripts/build-linux-ffmpeg.sh` 构建。请先在构建目录的 `downloads/` 中放入固定版本的源码归档和本地 git 检出；脚本不会下载源码。
+
+运行 `scripts/security-check.sh` 可离线检查构建和运行期路径不会下载第三方内容。需要本地手动提供的资源见[手动获取的第三方资源](docs/manual-third-party-downloads.md)。
 
 ## 参与贡献
 

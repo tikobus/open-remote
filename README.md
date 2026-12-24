@@ -143,7 +143,7 @@ Available features depend on the two platforms involved. See [Platform support](
 | iOS / iPadOS 15 or later | ✅ | — | Unsigned IPA, requires your own signing |
 | Web | ✅ | — | Served by your own server |
 
-The controller feature works from Android, iPhone and iPad to Windows. The computer needs a controller driver, which the app offers to install. Virtual microphone packages are not downloaded: place `VBCABLE_Driver_Pack46.zip` in a `vb-cable` folder next to the Windows executable, or `BlackHole2ch-0.7.1.pkg` in the macOS app bundle resources or the user's `Library/Caches/OpenRemote/VirtualMicrophone/` folder.
+The controller feature works from Android, iPhone and iPad to Windows. The computer needs a controller driver, which the app offers to install. Virtual microphone packages are not downloaded: place `VBCABLE_Driver_Pack46.zip` in a `vb-cable` folder next to the Windows executable, or `BlackHole2ch-0.7.1.pkg` in the macOS app bundle resources or the user's `Library/Caches/OpenRemote/VirtualMicrophone/` folder. See [manually obtained third-party resources](docs/manual-third-party-downloads.md) for versions, checksums, placement paths and trust notes.
 
 Linux is the newest desktop platform and has had less testing than macOS and Windows.
 
@@ -297,6 +297,8 @@ go test ./...
 ```
 
 The Windows and Linux FFmpeg SDKs are built with `scripts/build-windows-ffmpeg.sh` and `scripts/build-linux-ffmpeg.sh`. Pre-populate the work directory's `downloads/` folder with the pinned source archives and local git checkouts; the scripts do not download sources.
+
+Run `scripts/security-check.sh` to verify offline that builds and runtime paths do not download third-party content. See [manually obtained third-party resources](docs/manual-third-party-downloads.md) for anything that must be supplied locally.
 
 ## Contributing
 

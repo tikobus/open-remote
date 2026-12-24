@@ -15,15 +15,16 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Nefarius' signed installer, shipped unmodified next to the app. See
-// packages/openremote_native/windows/vigem/README.md.
+// Nefarius' signed installer, supplied unmodified by the user next to the app.
+// See packages/openremote_native/windows/vigem/README.md and
+// docs/manual-third-party-downloads.md.
 const (
 	viGEmBusInstaller = "ViGEmBus_1.22.0_x64_x86_arm64.exe"
 	viGEmBusSHA256    = "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a"
 )
 
 // installViGEmBus runs the installer elevated: Windows shows its publisher
-// and asks first. Nothing runs unless the file is the one we shipped.
+// and asks first. Nothing runs unless the file matches the pinned digest.
 func installViGEmBus(path string) error {
 	file, err := lockVerified(path, viGEmBusSHA256)
 	if err != nil {

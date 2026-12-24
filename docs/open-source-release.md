@@ -6,9 +6,11 @@
 - 仅网络交互且未传送程序副本，不会仅因此产生提供源码的义务。单独检查实际发送给浏览器的客户端代码。
 - 核对实际随包交付的依赖、字体、驱动及其许可。分发 FFmpeg 时，请提供相应版本的源代码、补丁、构建说明和许可，并允许替换动态库。参见 [FFmpeg 源码脚本](../scripts/ffmpeg-source.py)。
 - 请在分发或集成可选音频驱动前核实厂商授权。详见[第三方声明](../THIRD_PARTY.md)。
+- 需要在本地准备的第三方驱动/源码由用户手动获取并核对固定校验值，见[手动获取第三方资源](manual-third-party-downloads.md)。
 
 - Retain the license, copyright and third-party notices. Preserve the attribution in NOTICE under GPLv3 section 7(b) in the relevant material or appropriate legal notices. No persistent banner or splash screen is required.
 - When distributing modifications, mark changes and dates, license the entire covered work under GPLv3 and check interactive legal notices under section 5.
 - Provide complete Corresponding Source for binaries under section 6, including required build and installation scripts. For section 6(d) downloads, place clear directions for obtaining the matching source at no additional charge next to the binaries. Check whether Installation Information is required. An upstream link alone cannot cover downstream changes.
 - Network interaction alone without transferring a copy does not trigger a source offer. Check any code sent to browsers separately.
+- Third-party drivers and source trees that must be supplied locally are obtained and verified manually; see [manually obtained third-party resources](manual-third-party-downloads.md).
 - Review the components actually shipped, including fonts and drivers. When shipping FFmpeg, include the corresponding source, patches, build instructions and licenses, and allow library replacement. Check vendor terms before integrating or distributing optional audio drivers.

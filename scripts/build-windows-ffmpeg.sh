@@ -52,7 +52,7 @@ checkout() {
     echo "Missing local git checkout downloads/$3 for $2 from $1" >&2
     exit 1
   }
-  if ! git -C "downloads/$3" diff --quiet || ! git -C "downloads/$3" diff --cached --quiet; then
+  if [ -n "$(git -C "downloads/$3" status --porcelain --ignored --untracked-files=all)" ]; then
     echo "Local checkout has changes: $3" >&2
     exit 1
   fi
