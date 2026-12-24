@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '**'
+
+permissions:
+  contents: write
+
+jobs:
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Create release for the pushed tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "$tag" --generate-notes --verify-tag
+          fi
+
+  build-windows:
+    name: Build Windows x64
+    needs: create-release
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the Windows executable
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          mkdir -p dist/package
+          version="${GITHUB_REF_NAME#v}"
+          build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          ldflags="-s -w -X main.buildVersion=${version} -X main.buildCommit=${GITHUB_SHA::7} -X main.buildDate=${build_date}"
+          go build -mod=readonly -trimpath -ldflags "$ldflags" -o dist/package/open-remote.exe ./cmd/open-remote
+          cp LICENSE NOTICE THIRD_PARTY.md dist/package/
+      - name: Package the Windows archive
+        shell: pwsh
+        run: Compress-Archive -Path dist/package/* -DestinationPath dist/open-remote-windows-amd64.zip -Force
+      - name: Upload Windows artifact to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/open-remote-windows-amd64.zip --clobber
+
+  build-macos:
+    name: Build macOS universal
+    needs: create-release
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the universal macOS binary
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+          GOOS: darwin
+        run: |
+          mkdir -p dist/package
+          version="${GITHUB_REF_NAME#v}"
+          build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          ldflags="-s -w -X main.buildVersion=${version} -X main.buildCommit=${GITHUB_SHA::7} -X main.buildDate=${build_date}"
+          for arch in arm64 amd64; do
+            go build -mod=readonly -trimpath -ldflags "$ldflags" -o "dist/open-remote-${arch}" ./cmd/open-remote
+          done
+          lipo -create dist/open-remote-arm64 dist/open-remote-amd64 -output dist/package/open-remote
+          chmod +x dist/package/open-remote
+          cp LICENSE NOTICE THIRD_PARTY.md dist/package/
+          (cd dist/package && zip -q -r ../open-remote-macos-universal.zip .)
+      - name: Upload macOS artifact to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/open-remote-macos-universal.zip --clobber
