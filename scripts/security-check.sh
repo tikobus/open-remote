@@ -6,7 +6,10 @@
 
 # Fast, offline safety check: OpenRemote must not download third-party
 # drivers, installers, source archives or other content at build time or
-# runtime. It reads local files only and never uses the network.
+# runtime. The only exception is the manual Release workflow, which may fetch
+# HTTPS URLs explicitly supplied and confirmed by the maintainer; that workflow
+# is checked separately below. It reads local files only and never uses the
+# network.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -61,10 +64,13 @@ fi
 
 # Workflows and container setup may only use the known local health check and
 # dependency-manager steps; anything else that fetches content is rejected.
+# The manual Release workflow is checked separately below.
 workflow_pattern="${build_pattern}|https?://"
+release_workflow=.github/workflows/release.yml
 extra_hits=''
 for file in .github/workflows/*.yml Dockerfile; do
   [ -f "$file" ] || continue
+  [ "$file" = "$release_workflow" ] && continue
   file_hits=$(grep -HnE -- "$workflow_pattern" "$file" 2>/dev/null | grep -vE '127\.0\.0\.1:18080/healthz|curl -fsS --retry 6 --retry-connrefused --retry-delay 1 --max-time 3 \\$|go mod download|apk add --no-cache ca-certificates' || true)
   if [ -n "$file_hits" ]; then
     extra_hits="${extra_hits}${file_hits}
@@ -76,6 +82,46 @@ if [ -n "$extra_hits" ]; then
   printf '%s\n' "$extra_hits" >&2
 else
   ok "workflows and Dockerfile only fetch standard build dependencies or check localhost"
+fi
+
+# The manual Release workflow is the only permitted download path. It must be
+# dispatch-only, require explicit confirmation, accept URLs from the dispatcher,
+# fetch only HTTPS, and publish only after builds succeed.
+if [ ! -f "$release_workflow" ]; then
+  fail "missing $release_workflow"
+else
+  release_failed=0
+  for needle in \
+    'workflow_dispatch:' \
+    'confirm:' \
+    'third_party_urls:' \
+    'if: ${{ inputs.confirm != true }}' \
+    "--proto '=https'" \
+    "--proto-redir '=https'" \
+    'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' \
+    'actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16' \
+    'persist-credentials: false' \
+    'cache: false'; do
+    if ! grep -Fq -- "$needle" "$release_workflow"; then
+      fail "$release_workflow is missing manual-release guard: $needle"
+      release_failed=1
+    fi
+  done
+  if grep -Eq -- '^[[:space:]]*(push|pull_request|schedule):' "$release_workflow"; then
+    fail "$release_workflow must only be triggered manually"
+    release_failed=1
+  fi
+  if grep -nE -- 'https?://' "$release_workflow"; then
+    fail "$release_workflow must not contain hardcoded remote URLs"
+    release_failed=1
+  fi
+  if ! grep -Fq -- 'gh release edit "$TAG" --draft=false' "$release_workflow"; then
+    fail "$release_workflow must publish the draft only after all builds pass"
+    release_failed=1
+  fi
+  if [ "$release_failed" -eq 0 ]; then
+    ok "manual release workflow downloads only confirmed HTTPS URLs and publishes after builds"
+  fi
 fi
 
 # Runtime download/install paths must not contain outbound download APIs or

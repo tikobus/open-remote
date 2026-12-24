@@ -1,37 +1,212 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - '**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v0.4.2'
+        required: true
+        type: string
+      third_party_urls:
+        description: 'HTTPS URLs of required third-party resource archives, one per line (or none)'
+        required: true
+        type: string
+      confirm:
+        description: 'Confirm: download the supplied resources, build, and publish to GitHub Releases'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
 jobs:
-  create-release:
-    name: Create GitHub Release
+  confirm:
+    name: Confirm release inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      build_ref: ${{ steps.resolve.outputs.build_ref }}
+      tag_exists: ${{ steps.resolve.outputs.tag_exists }}
+      tag_commit: ${{ steps.resolve.outputs.tag_commit }}
     steps:
-      - name: Create release for the pushed tag
+      - name: Require explicit confirmation
+        if: ${{ inputs.confirm != true }}
+        run: |
+          echo "::error::Release was not confirmed. Re-run the workflow with the confirm checkbox checked."
+          exit 1
+      - name: Validate release tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+            echo "::error::Invalid tag: use letters, digits, dot, underscore or dash (up to 64 characters)."
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve release commit
+        id: resolve
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if tag_commit=$(git rev-parse -q --verify "refs/tags/${TAG}^{commit}"); then
+            tag_exists=true
+            build_ref="$TAG"
+          else
+            tag_exists=false
+            tag_commit="$GITHUB_SHA"
+            build_ref="$GITHUB_SHA"
+          fi
+          {
+            echo "tag=$TAG"
+            echo "build_ref=$build_ref"
+            echo "tag_exists=$tag_exists"
+            echo "tag_commit=$tag_commit"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release confirmation"
+            echo "- Tag: \`$TAG\`"
+            echo "- Tag exists: \`$tag_exists\`"
+            echo "- Build commit: \`$tag_commit\`"
+            echo "- Confirmed: \`true\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  prepare-release:
+    name: Prepare third-party resources and draft release
+    needs: confirm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check existing GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.confirm.outputs.tag }}
+          TAG_EXISTS: ${{ needs.confirm.outputs.tag_exists }}
+          TAG_COMMIT: ${{ needs.confirm.outputs.tag_commit }}
         run: |
-          tag="$GITHUB_REF_NAME"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --title "$tag" --generate-notes --verify-tag
+          if state=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [ "$state" != "true" ]; then
+              echo "::error::Release $TAG already exists and is published."
+              exit 1
+            fi
+            if [ "$TAG_EXISTS" != "true" ]; then
+              target=$(gh release view "$TAG" --json targetCommitish --jq '.targetCommitish')
+              if [ "$target" != "$TAG_COMMIT" ]; then
+                echo "::error::Existing draft release $TAG targets $target, not $TAG_COMMIT."
+                exit 1
+              fi
+            fi
           fi
+      - name: Validate and download supplied third-party resources
+        env:
+          THIRD_PARTY_URLS: ${{ inputs.third_party_urls }}
+        run: |
+          mkdir -p .build dist
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          raw = os.environ.get("THIRD_PARTY_URLS", "")
+          lines = [line.strip() for line in raw.splitlines() if line.strip()]
+          if not lines:
+              sys.exit("third_party_urls is required; enter none if no third-party resources are needed")
+          if lines == ["none"]:
+              lines = []
+          elif any(line.lower() == "none" for line in lines):
+              sys.exit("none cannot be combined with resource URLs")
+
+          scheme = "https" + "://"
+          url_chars = re.compile(r"[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+")
+          host_chars = re.compile(r"[A-Za-z0-9.-]+(?::[0-9]{1,5})?")
+          name_chars = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+          seen = set()
+          entries = []
+          for line in lines:
+              if not line.startswith(scheme):
+                  sys.exit(f"resource URL must use HTTPS: {line}")
+              if not url_chars.fullmatch(line):
+                  sys.exit(f"resource URL contains unsupported characters: {line}")
+              rest = line[len(scheme):]
+              host, separator, path = rest.partition("/")
+              if not separator or not host_chars.fullmatch(host):
+                  sys.exit(f"resource URL has an invalid host: {line}")
+              path = path.split("?", 1)[0].split("#", 1)[0]
+              name = path.rsplit("/", 1)[-1]
+              if not name_chars.fullmatch(name):
+                  sys.exit(f"resource URL must end in a plain file name: {line}")
+              if name in seen:
+                  sys.exit(f"duplicate resource file name: {name}")
+              seen.add(name)
+              entries.append((name, line))
+          Path(".build/third-party-urls.tsv").write_text(
+              "".join(f"{name}\t{url}\n" for name, url in entries),
+              encoding="utf-8",
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Third-party resources\n")
+              if entries:
+                  for name, url in entries:
+                      summary.write(f"- `{name}`: {url}\n")
+              else:
+                  summary.write("- None supplied\n")
+          PY
+          printf '# SHA-256  File  Source URL\n' > dist/third-party-resources.txt
+          if [ -s .build/third-party-urls.tsv ]; then
+            mkdir -p third-party
+            while IFS=$'\t' read -r name url; do
+              curl --fail --silent --show-error --location \
+                --proto '=https' --proto-redir '=https' \
+                --connect-timeout 20 --max-time 600 \
+                --retry 2 --retry-delay 2 \
+                --max-filesize 536870912 \
+                --output "third-party/$name" "$url"
+              if [ ! -s "third-party/$name" ]; then
+                echo "::error::Downloaded resource is empty: $name"
+                exit 1
+              fi
+              digest="$(sha256sum "third-party/$name" | awk '{print $1}')"
+              printf '%s  %s  %s\n' "$digest" "$name" "$url" >> dist/third-party-resources.txt
+            done < .build/third-party-urls.tsv
+          else
+            printf '# No third-party resources supplied.\n' >> dist/third-party-resources.txt
+          fi
+      - name: Create draft release and attach resource manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.confirm.outputs.tag }}
+          TAG_EXISTS: ${{ needs.confirm.outputs.tag_exists }}
+          TAG_COMMIT: ${{ needs.confirm.outputs.tag_commit }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$TAG_EXISTS" = "true" ]; then
+              gh release create "$TAG" --draft --title "$TAG" --generate-notes
+            else
+              gh release create "$TAG" --draft --title "$TAG" --generate-notes --target "$TAG_COMMIT"
+            fi
+          fi
+          gh release upload "$TAG" dist/third-party-resources.txt --clobber
 
   build-windows:
     name: Build Windows x64
-    needs: create-release
+    needs: [confirm, prepare-release]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ needs.confirm.outputs.build_ref }}
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
@@ -43,31 +218,35 @@ jobs:
           CGO_ENABLED: '0'
           GOOS: windows
           GOARCH: amd64
+          TAG: ${{ needs.confirm.outputs.tag }}
         run: |
           mkdir -p dist/package
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
+          commit="$(git rev-parse --short=7 HEAD)"
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          ldflags="-s -w -X main.buildVersion=${version} -X main.buildCommit=${GITHUB_SHA::7} -X main.buildDate=${build_date}"
+          ldflags="-s -w -X main.buildVersion=${version} -X main.buildCommit=${commit} -X main.buildDate=${build_date}"
           go build -mod=readonly -trimpath -ldflags "$ldflags" -o dist/package/open-remote.exe ./cmd/open-remote
           cp LICENSE NOTICE THIRD_PARTY.md dist/package/
       - name: Package the Windows archive
         shell: pwsh
         run: Compress-Archive -Path dist/package/* -DestinationPath dist/open-remote-windows-amd64.zip -Force
-      - name: Upload Windows artifact to GitHub Release
+      - name: Upload Windows artifact to draft GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/open-remote-windows-amd64.zip --clobber
+          TAG: ${{ needs.confirm.outputs.tag }}
+        run: gh release upload "$TAG" dist/open-remote-windows-amd64.zip --clobber
 
   build-macos:
     name: Build macOS universal
-    needs: create-release
+    needs: [confirm, prepare-release]
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ needs.confirm.outputs.build_ref }}
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
@@ -78,11 +257,13 @@ jobs:
         env:
           CGO_ENABLED: '0'
           GOOS: darwin
+          TAG: ${{ needs.confirm.outputs.tag }}
         run: |
           mkdir -p dist/package
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
+          commit="$(git rev-parse --short=7 HEAD)"
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          ldflags="-s -w -X main.buildVersion=${version} -X main.buildCommit=${GITHUB_SHA::7} -X main.buildDate=${build_date}"
+          ldflags="-s -w -X main.buildVersion=${version} -X main.buildCommit=${commit} -X main.buildDate=${build_date}"
           for arch in arm64 amd64; do
             go build -mod=readonly -trimpath -ldflags "$ldflags" -o "dist/open-remote-${arch}" ./cmd/open-remote
           done
@@ -90,9 +271,31 @@ jobs:
           chmod +x dist/package/open-remote
           cp LICENSE NOTICE THIRD_PARTY.md dist/package/
           (cd dist/package && zip -q -r ../open-remote-macos-universal.zip .)
-      - name: Upload macOS artifact to GitHub Release
+      - name: Upload macOS artifact to draft GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/open-remote-macos-universal.zip --clobber
+          TAG: ${{ needs.confirm.outputs.tag }}
+        run: gh release upload "$TAG" dist/open-remote-macos-universal.zip --clobber
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [confirm, prepare-release, build-windows, build-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify release assets and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.confirm.outputs.tag }}
+        run: |
+          assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          for asset in open-remote-windows-amd64.zip open-remote-macos-universal.zip third-party-resources.txt; do
+            if ! printf '%s\n' "$assets" | grep -Fxq "$asset"; then
+              echo "::error::Missing release asset: $asset"
+              exit 1
+            fi
+          done
+          gh release edit "$TAG" --draft=false

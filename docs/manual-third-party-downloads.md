@@ -6,6 +6,8 @@ OpenRemote 的仓库脚本和运行时代码不会自动下载第三方驱动、
 
 标准依赖管理器是例外：开发者或 CI 主动运行 `go mod download`、`dart pub get`、`flutter pub get` 时仍会从语言包仓库拉取依赖；Linux 开发包（如 `libva-dev`、`libdrm-dev`）和运行库（如 `libopus0`）由系统包管理器提供。它们不由本仓库的驱动/FFmpeg 构建脚本或应用运行时自动下载。若需要完全离线构建，请预先准备对应的模块缓存、pub 缓存和系统包。构建工具链（Go、Flutter/Dart SDK、Android NDK、C/C++ 编译器和 Windows 交叉工具链）由开发环境或 CI 的固定版本工具步骤提供，不属于本文件列出的驱动/源码资源。
 
+`.github/workflows/release.yml` 只能由维护者手动触发：输入标签和需要下载的三方 HTTPS 资源网址并勾选确认后，工作流才下载这些资源、记录 SHA-256 清单并开始构建，构建全部成功后才发布 Releases 草稿。该工作流不允许写死远程网址。
+
 ## 必须手动获取的资源
 
 | 资源 | 固定版本 / 校验值 | 官方来源 | 放置位置 | 许可 | 行业可信度 |
@@ -46,6 +48,6 @@ OpenRemote 的仓库脚本和运行时代码不会自动下载第三方驱动、
 
 ## English summary
 
-OpenRemote does not automatically download the drivers, installers, source archives or source checkouts listed above. Obtain them manually from the official sources, place them at the listed paths and verify the pinned SHA-256 or git commit. `scripts/security-check.sh` verifies this offline.
+OpenRemote does not automatically download the drivers, installers, source archives or source checkouts listed above. Obtain them manually from the official sources, place them at the listed paths and verify the pinned SHA-256 or git commit. `scripts/security-check.sh` verifies this offline. The manual Release workflow accepts an explicit tag and maintainer-supplied HTTPS resource URLs only after confirmation, records their SHA-256 values, and publishes a draft release only after all builds succeed.
 
 Industry trust ratings are an adoption and provenance assessment, not an independent security audit. VB-CABLE is widely used on Windows but proprietary/closed source (medium-high). BlackHole is a widely used open-source macOS audio driver with a small upstream (medium-high). ViGEmBus is an official signed driver adopted by many controller tools and its installer hash matches Microsoft winget, but upstream is archived since November 2023 (high). FFmpeg and Opus are long-standing, widely deployed standards (very high). AMF, libvpl and OpenH264 come from their respective vendors (high). nv-codec-headers is maintained by the FFmpeg community rather than NVIDIA (medium-high).
